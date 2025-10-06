@@ -1,0 +1,9 @@
+{
+  "url": "http://192.168.3.55:8096",
+  "username": "root",
+  "password":"root",
+  "database": "volume_metrics",
+  "measurement": "audio_volume",
+  "precision": "ms",
+  "write_batch_size": 200
+}

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audio Events</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <style>
+        body { font-family: sans-serif; }
+        .container { width: 80%; margin: auto; }
+        #eventsChart { margin-top: 20px; }
+        #knocksChart { margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        tbody tr { cursor: pointer; }
+        tbody tr:hover { background-color: #f5f5f5; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Audio Event Dashboard</h1>
+        <canvas id="eventsChart"></canvas>
+        
+        <h2>Recorded Events</h2>
+        <table id="eventsTable">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Duration (s)</th>
+                    <th>Knock Count</th>
+                    <th>File</th>
+                    <th>Play</th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+
+        <div id="knocksDetail" style="display: none;">
+            <hr>
+            <h2>Knock Details</h2>
+            <canvas id="knocksChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let knocksChart = null;
+
+        async function fetchData(url) {
+            const response = await fetch(url);
+            return await response.json();
+        }
+
+        function createEventsChart(events) {
+            const ctx = document.getElementById('eventsChart').getContext('2d');
+            
+            const data = events.map(event => ({
+                x: new Date(event.timestamp),
+                y: event.knock_count
+            }));
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    datasets: [{
+                        label: 'Knock Count',
+                        data: data,
+                        backgroundColor: 'rgba(255, 99, 132, 0.6)'
+                    }]
+                },
+                options: {
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: {
+                                unit: 'hour',
+                                displayFormats: {
+                                    hour: 'MMM d, HH:mm'
+                                }
+                            },
+                            title: {
+                                display: true,
+                                text: 'Date'
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Number of Knocks'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function populateTable(events) {
+            const tableBody = document.querySelector('#eventsTable tbody');
+            tableBody.innerHTML = '';
+            events.forEach(event => {
+                const row = document.createElement('tr');
+                const timestamp = new Date(event.timestamp);
+                row.innerHTML = `
+                    <td>${timestamp.toLocaleString()}</td>
+                    <td>${event.duration ? event.duration.toFixed(1) : 'N/A'}</td>
+                    <td>${event.knock_count}</td>
+                    <td>${event.file}</td>
+                    <td><audio controls src="/recordings/${event.file}"></audio></td>
+                `;
+                row.addEventListener('click', () => {
+                    showKnockDetails(event.id);
+                });
+                tableBody.appendChild(row);
+            });
+        }
+
+        async function showKnockDetails(eventId) {
+            const knocks = await fetchData(`/api/events/${eventId}/knocks`);
+            document.getElementById('knocksDetail').style.display = 'block';
+
+            const ctx = document.getElementById('knocksChart').getContext('2d');
+            
+            const data = knocks.map(knock => ({
+                x: knock.timestamp_in_file,
+                y: knock.loudness_db
+            }));
+
+            if (knocksChart) {
+                knocksChart.destroy();
+            }
+
+            knocksChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Loudness (dB)',
+                        data: data,
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: {
+                                display: true,
+                                text: 'Time in recording (s)'
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Loudness (dB)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        async function main() {
+            const events = await fetchData('/api/events');
+            createEventsChart(events);
+            populateTable(events);
+        }
+
+        main();
+    </script>
+</body>
+</html>
